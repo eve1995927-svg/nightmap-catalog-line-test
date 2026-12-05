@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>夜图 · 店家清单连线测试</title>
+<style>
+  :root { color-scheme: dark; background:#14151a; color:#f3f0ea; font:16px/1.5 system-ui,sans-serif }
+  body { margin:0 }
+  main { max-width:42rem; margin:0 auto; padding:3rem 1.25rem }
+  header { margin-bottom:1.4rem }
+  h1 { line-height:1.2; letter-spacing:-.02em; font-size:clamp(1.75rem,6vw,2.65rem); margin:.3rem 0 }
+  header p,.location { color:#bbbabc; margin:.35rem 0 }
+  section { border:1px solid #3d3a37; border-radius:1rem; background:#1c1d23; padding:1rem; margin-bottom:1rem }
+  #status { font-weight:700; margin:0 0 .4rem }
+  #status[data-state="success"] { color:#a0e7b9 }
+  #status[data-state="error"] { color:#ffb1a7 }
+  #detail { margin:.2rem 0 .9rem; color:#c7c4c0; font-size:.9rem }
+  button { background:#e8cb9b; color:#181510; border:0; padding:.65rem .9rem; min-height:44px; border-radius:.6rem; font:inherit; font-weight:700; cursor:pointer }
+  button:disabled { opacity:.6; cursor:progress }
+  ul { list-style:none; padding:0; margin:0 }
+  li { padding:.85rem 0; border-bottom:1px solid #343238 }
+  li:last-child { border:0 }
+  .location { display:block; font-size:.9rem }
+</style>
+<main>
+  <header>
+    <p>夜图 NightMap</p>
+    <h1>店家清单连线测试</h1>
+    <p>独立测试入口。无需登录。</p>
+  </header>
+  <section>
+    <p id="status" role="status">正在连线…</p>
+    <p id="detail"></p>
+    <button id="retry" type="button" disabled>重新测试</button>
+  </section>
+  <section id="results" aria-label="店家清单" hidden><ul id="list"></ul></section>
+</main>
+<script>
+  const status = document.querySelector('#status');
+  const detail = document.querySelector('#detail');
+  const retry = document.querySelector('#retry');
+  const results = document.querySelector('#results');
+  const list = document.querySelector('#list');
+
+  async function checkCatalog() {
+    status.textContent = '正在连线…';
+    status.dataset.state = 'loading';
+    detail.textContent = '';
+    retry.disabled = true;
+    results.hidden = true;
+    list.replaceChildren();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const started = performance.now();
+    try {
+      const response = await fetch('./catalog.json?t=' + Date.now(), {
+        cache: 'no-store', signal: controller.signal, credentials: 'omit',
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const { places } = await response.json();
+      if (!Array.isArray(places) || places.length === 0) throw new Error('清单为空');
+      const items = places.map(({ name, city, area }) => {
+        const item = document.createElement('li');
+        const location = document.createElement('span');
+        location.className = 'location';
+        location.textContent = [city, area].filter(Boolean).join(' · ');
+        item.textContent = name;
+        item.append(location);
+        return item;
+      });
+      list.append(...items);
+      status.textContent = '连线成功 · 已载入 ' + places.length + ' 家店';
+      status.dataset.state = 'success';
+      detail.textContent = 'HTTP ' + response.status + ' · ' + Math.round(performance.now() - started) + ' ms';
+      results.hidden = false;
+    } catch (error) {
+      status.textContent = '店家清单载入失败';
+      status.dataset.state = 'error';
+      detail.textContent = error.name === 'AbortError' ? '请求超时' : error.message;
+    } finally {
+      clearTimeout(timer);
+      retry.disabled = false;
+    }
+  }
+
+  retry.addEventListener('click', checkCatalog);
+  checkCatalog();
+</script>
+</html>
